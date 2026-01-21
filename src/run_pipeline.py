@@ -8,9 +8,9 @@ from src.transform import transform
 from src.quality_checks import run_checks
 from src.report import print_report
 
-def main() -> int:
+def main(inject_bad: bool = True) -> int:
     # Generate synthetic data with intentional failures ON by default
-    events = generate(n_bookings=2000, seed=7, inject_bad=True)
+    events = generate(n_bookings=2000, seed=7, inject_bad=inject_bad)
     write_jsonl(events)
 
     ingest()
@@ -23,3 +23,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+CHECKS = {
+    "event_id_unique": {
+        "title": "Event ID uniqueness",
+        "enforces": "No two events share the same event_id.",
+        "why_it_matters": "Duplicates inflate metrics (double-count conversions/refunds) and corrupt downstream models.",
+        "implementation_hint": "Group by event_id and flag any count > 1.",
+        "artifacts": "Shows duplicate event_ids and their counts.",
+        "severity": "high",
+    },
+    "event_type_valid": {
+        "title": "Known event types only",
+        "enforces": "All events must have an event_type from the allowed set.",
+        "why_it_matters": "Unknown event types break pipelines and indicate upstream contract drift.",
+        "implementation_hint": "Filter raw_events where event_type not in allowed types.",
+        "artifacts": "Counts invalid types (optional examples).",
+        "severity": "medium",
+    },
+    "required_payload_keys_present": {
+        "title": "Required payload fields present",
+        "enforces": "Each event type must include its required fields (e.g., booking_created has prices + currency).",
+        "why_it_matters": "Missing fields cause broken joins, null-heavy marts, and incorrect business logic.",
+        "implementation_hint": "Check required fields per event_type and count missing.",
+        "artifacts": "Shows sample events missing required fields.",
+        "severity": "high",
+    },
+    "price_arithmetic_valid": {
+        "title": "Money arithmetic correctness",
+        "enforces": "final_price_cents == base_price_cents - discount_cents for booking_created.",
+        "why_it_matters": "Even tiny arithmetic inconsistencies erode trust and can create financial reporting errors.",
+        "implementation_hint": "Flag booking_created rows where final != base - discount.",
+        "artifacts": "Shows sample rows with base/discount/final.",
+        "severity": "high",
+    },
+    "currency_valid": {
+        "title": "Currency validity",
+        "enforces": "Currency exists and is one of the allowed currencies (CAD/USD).",
+        "why_it_matters": "Bad currency values break downstream aggregations and reporting.",
+        "implementation_hint": "Validate payload.currency for booking_created.",
+        "artifacts": "Counts invalid currency rows (optional examples).",
+        "severity": "low",
+    },
+    "refund_references_existing_booking": {
+        "title": "Refund references an existing booking",
+        "enforces": "Every refund_issued must reference a booking_id that exists in booking_created.",
+        "why_it_matters": "Refunds without a booking indicate broken joins or upstream event loss.",
+        "implementation_hint": "Left join refunds to booking_created and count missing matches.",
+        "artifacts": "Shows sample refund rows missing bookings (optional).",
+        "severity": "high",
+    },
+    "refund_only_after_cancellation": {
+        "title": "Refund only after cancellation (state invariant)",
+        "enforces": "Refunds must only occur when the latest booking state is cancelled.",
+        "why_it_matters": "This catches invalid state transitions (e.g., refunding a confirmed booking).",
+        "implementation_hint": "Join refunds to latest booking state and flag latest != booking_cancelled.",
+        "artifacts": "Shows bookings refunded while not cancelled (with latest state).",
+        "severity": "high",
+    },
+}

@@ -8,6 +8,8 @@ import pandas as pd
 import streamlit as st
 
 from src.run_pipeline import main as run_pipeline_main
+from contracts.check_registry import CHECKS
+
 
 DB_PATH = Path("data/processed/warehouse.duckdb")
 
@@ -17,13 +19,19 @@ st.title("Data Integrity Console")
 st.caption("Synthetic Booking + Refund pipeline • DuckDB warehouse • Data quality & integrity checks")
 
 colA, colB, colC = st.columns([1, 1, 2])
+
+colA, colB = st.columns([1, 1])
 with colA:
     if st.button("Run pipeline (inject bad data)", use_container_width=True):
-        # quick hack: run pipeline as-is (your run_pipeline inject_bad=True by default)
-        code = run_pipeline_main()
+        code = run_pipeline_main(inject_bad=True)
         st.success(f"Pipeline finished (exit code {code}). Refresh sections below.")
+
 with colB:
-    st.info("Tip: set `inject_bad=False` in `src/run_pipeline.py` for a clean run demo.")
+    if st.button("Run pipeline (clean)", use_container_width=True):
+        code = run_pipeline_main(inject_bad=False)
+        st.success(f"Pipeline finished (exit code {code}). Refresh sections below.")
+
+
 
 if not DB_PATH.exists():
     st.warning("No warehouse found yet. Click **Run pipeline** to generate data.")
@@ -115,22 +123,18 @@ This console enforces **data contracts + business logic invariants** over an eve
 Each check is designed to catch **silent data corruption** before it reaches downstream analytics or operational tooling.
 """)
 
-    checks = [
-        ("event_id_unique", "No duplicate event_ids (prevents inflated metrics and double-counting)."),
-        ("event_type_valid", "Only known event types are allowed (contract enforcement)."),
-        ("required_payload_keys_present", "Required fields exist per event type (prevents broken joins/logic)."),
-        ("price_arithmetic_valid", "final_price = base_price - discount (money correctness)."),
-        ("currency_valid", "currency exists and is in allowed set (CAD/USD)."),
-        ("refund_references_existing_booking", "refunds must reference an existing booking_created."),
-        ("refund_only_after_cancellation", "refunds only allowed when the latest booking state is cancelled."),
-    ]
+    for check_name, meta in CHECKS.items():
+        with st.expander(f"{check_name} — {meta['title']}"):
+            st.markdown(f"**Enforces:** {meta['enforces']}")
+            st.markdown(f"**Why it matters:** {meta['why_it_matters']}")
+            st.markdown(f"**Implementation:** {meta['implementation_hint']}")
+            st.markdown(f"**Artifacts:** {meta['artifacts']}")
+            st.markdown(f"**Severity:** `{meta['severity']}`")
 
-    for name, desc in checks:
-        with st.expander(f"{name}"):
-            st.write(desc)
             if "dq_artifacts" in con.execute("SHOW TABLES").df()["name"].tolist():
-                n = load_df(f"SELECT count(*) AS n FROM dq_artifacts WHERE check_name='{name}';")["n"][0]
-                st.caption(f"Artifacts recorded: {int(n)} (drill down in Artifacts tab)")
+                n = load_df(f"SELECT count(*) AS n FROM dq_artifacts WHERE check_name='{check_name}';")["n"][0]
+                st.caption(f"Artifacts recorded: {int(n)} (see Artifacts tab)")
+
 
 elif page == "Artifacts (Drill-down)":
     st.subheader("Artifacts (Drill-down)")
@@ -145,6 +149,15 @@ elif page == "Artifacts (Drill-down)":
         st.stop()
 
     chosen_check = st.selectbox("Choose a check", names)
+    meta = CHECKS.get(chosen_check)
+    if meta:
+        st.info(
+            f"{meta['title']}\n\n"
+            f"Enforces: {meta['enforces']}\n\n"
+            f"Why it matters: {meta['why_it_matters']}"
+        )
+
+    
     rows = load_df(f"SELECT artifact_type, artifact_json FROM dq_artifacts WHERE check_name='{chosen_check}';")
 
     for i in range(len(rows)):
