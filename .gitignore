@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+!.gitkeep
+.DS_Store
+.duckdb
